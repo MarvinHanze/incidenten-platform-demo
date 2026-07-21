@@ -14,6 +14,10 @@ $messageType = '';
 
 // Handle POST actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verifyCSRF()) {
+        $message = 'Ongeldige CSRF token.';
+        $messageType = 'error';
+    } else {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'add' || $action === 'edit') {
@@ -25,6 +29,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $assignee    = trim($_POST['assignee'] ?? '');
         $location    = trim($_POST['location'] ?? '');
 
+        $allowedSeverities = ['laag', 'gemiddeld', 'hoog', 'kritiek'];
+        $allowedStatuses = ['open', 'bezig', 'opgelost'];
+        if (!in_array($severity, $allowedSeverities, true)) $severity = 'gemiddeld';
+        if (!in_array($status, $allowedStatuses, true)) $status = 'open';
+
         if ($title === '') {
             $message = 'Titel is verplicht.';
             $messageType = 'error';
@@ -34,8 +43,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([$title, $description, $severity, $status, $assignee, $location]);
                 $message = 'Incident aangemaakt.';
             } else {
-                $resolvedSql = $status === 'opgelost' ? ', resolved_at = COALESCE(resolved_at, NOW())' : ', resolved_at = NULL';
-                $stmt = $pdo->prepare("UPDATE inc_incidents SET title = ?, description = ?, severity = ?, status = ?, assignee = ?, location = ?{$resolvedSql} WHERE id = ?");
+                if ($status === 'opgelost') {
+                    $stmt = $pdo->prepare("UPDATE inc_incidents SET title = ?, description = ?, severity = ?, status = ?, assignee = ?, location = ?, resolved_at = COALESCE(resolved_at, NOW()) WHERE id = ?");
+                } else {
+                    $stmt = $pdo->prepare("UPDATE inc_incidents SET title = ?, description = ?, severity = ?, status = ?, assignee = ?, location = ?, resolved_at = NULL WHERE id = ?");
+                }
                 $stmt->execute([$title, $description, $severity, $status, $assignee, $location, $id]);
                 $message = 'Incident bijgewerkt.';
             }
@@ -49,6 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([$id]);
         $message = 'Incident verwijderd.';
         $messageType = 'success';
+    }
     }
 }
 
@@ -302,6 +315,7 @@ $statusColors   = ['open' => 'red', 'bezig' => 'blue', 'opgelost' => 'green'];
                     </button>
                 </div>
                 <form method="post" class="space-y-4">
+                    <?= csrfField() ?>
                     <input type="hidden" name="action" id="formAction" value="add">
                     <input type="hidden" name="id" id="formId" value="0">
                     <div>
@@ -369,6 +383,7 @@ $statusColors   = ['open' => 'red', 'bezig' => 'blue', 'opgelost' => 'green'];
                 </div>
                 <p class="text-gray-600 text-sm mb-6">Weet je zeker dat je "<span id="deleteTitle" class="font-semibold"></span>" wilt verwijderen?</p>
                 <form method="post" class="flex justify-end gap-3">
+                    <?= csrfField() ?>
                     <input type="hidden" name="action" value="delete">
                     <input type="hidden" name="id" id="deleteId" value="0">
                     <button type="button" onclick="closeDeleteModal()" class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition">Annuleren</button>

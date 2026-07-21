@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 define('BASE', '/incidenten-platform');
 define('DEMO_RESET_MINUTES', 30);
+define('DEMO_PASSWORD_HASH', '$2y$10$pX1BqY.H3hCtcUiBFHJ1WOv4k6LS/FpD.PlX4Hok4OmnXfAATF7.e');
 
 function getDb(): PDO
 {
@@ -97,9 +98,29 @@ function seedIncidents(PDO $pdo): void
         $stmt->execute([$inc[0], $inc[1], $inc[2], $status, $inc[4], $inc[5]]);
 
         if ($resolvedAt !== null) {
-            $pdo->exec("UPDATE inc_incidents SET resolved_at = '{$resolvedAt}' WHERE id = LAST_INSERT_ID()");
+            $stmtResolved = $pdo->prepare("UPDATE inc_incidents SET resolved_at = ? WHERE id = LAST_INSERT_ID()");
+            $stmtResolved->execute([$resolvedAt]);
         }
     }
+}
+
+function generateCSRFToken(): string
+{
+    if (empty($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+function csrfField(): string
+{
+    return '<input type="hidden" name="csrf_token" value="' . htmlspecialchars(generateCSRFToken(), ENT_QUOTES, 'UTF-8') . '">';
+}
+
+function verifyCSRF(): bool
+{
+    return isset($_POST['csrf_token'], $_SESSION['csrf_token'])
+        && hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']);
 }
 
 function isAuthenticated(): bool

@@ -8,11 +8,15 @@ require_once __DIR__ . '/config.php';
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verifyCSRF()) {
+        $error = 'Ongeldige CSRF token.';
+    } else {
     $email    = trim($_POST['email'] ?? '');
     $password = trim($_POST['password'] ?? '');
 
-    if ($email === 'admin@demo.nl' && $password === 'demo123') {
+    if ($email === 'admin@demo.nl' && password_verify($password, DEMO_PASSWORD_HASH)) {
         $_SESSION['user'] = 'admin@demo.nl';
+        session_regenerate_id(true);
         $pdo = getDb();
         seedIncidents($pdo);
         header('Location: ' . BASE . '/index.php');
@@ -20,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $error = 'Ongeldige inloggegevens.';
+    }
 }
 
 if (isAuthenticated()) {
@@ -64,6 +69,7 @@ if (isAuthenticated()) {
             <?php endif; ?>
 
             <form method="post" class="space-y-5">
+                <?= csrfField() ?>
                 <div>
                     <label for="email" class="block text-sm font-medium text-gray-700 mb-1">E-mailadres</label>
                     <input type="email" id="email" name="email" required autocomplete="email"
