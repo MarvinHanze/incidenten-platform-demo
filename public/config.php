@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/assets/icons.php';
+
 define('BASE', '/incidenten-platform');
 define('DEMO_RESET_MINUTES', 30);
 define('DEMO_PASSWORD_HASH', '$2y$10$pX1BqY.H3hCtcUiBFHJ1WOv4k6LS/FpD.PlX4Hok4OmnXfAATF7.e');
