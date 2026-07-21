@@ -13,6 +13,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($email === 'admin@demo.nl' && $password === 'demo123') {
         $_SESSION['user'] = 'admin@demo.nl';
+        $pdo = getDb();
+        seedIncidents($pdo);
         header('Location: ' . BASE . '/index.php');
         exit;
     }
