@@ -6,24 +6,48 @@ session_start();
 require_once __DIR__ . '/config.php';
 
 $error = '';
+$pdo = getDb();
+checkAndResetDemo();
+
+$mfaPendingEmail = $_SESSION['mfa_pending_user'] ?? null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCSRF()) {
         $error = 'Ongeldige CSRF token.';
+    } elseif (($_POST['action'] ?? '') === 'verify_mfa' && $mfaPendingEmail !== null) {
+        $code = trim($_POST['mfa_code'] ?? '');
+        $mfaRow = getMfaSecret($pdo, $mfaPendingEmail);
+
+        if ($mfaRow !== null && totpVerify($mfaRow['secret'], $code)) {
+            $_SESSION['user'] = $mfaPendingEmail;
+            unset($_SESSION['mfa_pending_user']);
+            session_regenerate_id(true);
+            header('Location: ' . BASE . '/index.php');
+            exit;
+        }
+
+        $error = 'Ongeldige of verlopen verificatiecode.';
     } else {
-    $email    = trim($_POST['email'] ?? '');
-    $password = trim($_POST['password'] ?? '');
+        $email    = trim($_POST['email'] ?? '');
+        $password = trim($_POST['password'] ?? '');
 
-    if ($email === 'admin@demo.nl' && password_verify($password, DEMO_PASSWORD_HASH)) {
-        $_SESSION['user'] = 'admin@demo.nl';
-        session_regenerate_id(true);
-        $pdo = getDb();
-        seedIncidents($pdo);
-        header('Location: ' . BASE . '/index.php');
-        exit;
-    }
+        if ($email === DEMO_ADMIN_EMAIL && password_verify($password, DEMO_PASSWORD_HASH)) {
+            $mfaRow = getMfaSecret($pdo, $email);
 
-    $error = 'Ongeldige inloggegevens.';
+            if ($mfaRow !== null && (int) $mfaRow['enabled'] === 1) {
+                // Zero-trust: wachtwoord alleen is niet genoeg, tweede factor is verplicht.
+                $_SESSION['mfa_pending_user'] = $email;
+                $mfaPendingEmail = $email;
+            } else {
+                $_SESSION['user'] = $email;
+                session_regenerate_id(true);
+                seedIncidents($pdo);
+                header('Location: ' . BASE . '/index.php');
+                exit;
+            }
+        } else {
+            $error = 'Ongeldige inloggegevens.';
+        }
     }
 }
 
@@ -58,37 +82,56 @@ if (isAuthenticated()) {
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"/>
             </svg>
             <h1 class="text-2xl font-bold text-gray-900 mt-4">Incidenten Platform</h1>
-            <p class="text-gray-500 mt-1">Log in om het dashboard te bekijken</p>
+            <p class="text-gray-500 mt-1"><?= $mfaPendingEmail !== null ? 'Voer je verificatiecode in' : 'Log in om het dashboard te bekijken' ?></p>
         </div>
 
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
             <?php if ($error !== ''): ?>
                 <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6 text-sm" role="alert">
-                    <span class="font-medium">Fout:</span> <?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
+                    <span class="font-medium">Fout:</span> <?= e($error) ?>
                 </div>
             <?php endif; ?>
 
-            <form method="post" class="space-y-5">
-                <?= csrfField() ?>
-                <div>
-                    <label for="email" class="block text-sm font-medium text-gray-700 mb-1">E-mailadres</label>
-                    <input type="email" id="email" name="email" required autocomplete="email"
-                           class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition">
-                </div>
-                <div>
-                    <label for="password" class="block text-sm font-medium text-gray-700 mb-1">Wachtwoord</label>
-                    <input type="password" id="password" name="password" required autocomplete="current-password"
-                           class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition">
-                </div>
-                <button type="submit"
-                        class="w-full bg-brand-500 hover:bg-brand-600 text-white font-medium py-2.5 px-4 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2">
-                    Inloggen
-                </button>
-            </form>
+            <?php if ($mfaPendingEmail !== null): ?>
+                <form method="post" class="space-y-5">
+                    <?= csrfField() ?>
+                    <input type="hidden" name="action" value="verify_mfa">
+                    <p class="text-sm text-gray-600">Zero-trust MFA is actief voor dit account. Voer de 6-cijferige code uit je authenticator-app in (TOTP, RFC 6238).</p>
+                    <div>
+                        <label for="mfa_code" class="block text-sm font-medium text-gray-700 mb-1">Verificatiecode</label>
+                        <input type="text" id="mfa_code" name="mfa_code" required autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition text-center tracking-[0.5em] text-lg">
+                    </div>
+                    <button type="submit" class="w-full bg-brand-500 hover:bg-brand-600 text-white font-medium py-2.5 px-4 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2">
+                        Verifiëren
+                    </button>
+                </form>
+                <p class="text-xs text-gray-400 text-center mt-6">
+                    MFA staat standaard uit in deze demo. Schakel 'm in via Instellingen &rarr; Beveiliging (na inloggen) om deze stap live te zien.
+                </p>
+            <?php else: ?>
+                <form method="post" class="space-y-5">
+                    <?= csrfField() ?>
+                    <div>
+                        <label for="email" class="block text-sm font-medium text-gray-700 mb-1">E-mailadres</label>
+                        <input type="email" id="email" name="email" required autocomplete="email"
+                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition">
+                    </div>
+                    <div>
+                        <label for="password" class="block text-sm font-medium text-gray-700 mb-1">Wachtwoord</label>
+                        <input type="password" id="password" name="password" required autocomplete="current-password"
+                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition">
+                    </div>
+                    <button type="submit"
+                            class="w-full bg-brand-500 hover:bg-brand-600 text-white font-medium py-2.5 px-4 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2">
+                        Inloggen
+                    </button>
+                </form>
 
-            <p class="text-xs text-gray-400 text-center mt-6">
-                Demo: admin@demo.nl / demo123
-            </p>
+                <p class="text-xs text-gray-400 text-center mt-6">
+                    Demo: admin@demo.nl / demo123
+                </p>
+            <?php endif; ?>
         </div>
     </div>
 </body>
