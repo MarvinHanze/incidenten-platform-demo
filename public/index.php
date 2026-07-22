@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-session_start();
 require_once __DIR__ . '/config.php';
+secureSessionStart();
 requireAuth();
 
 $pdo = getDb();
@@ -542,7 +542,10 @@ layoutHeader('Dashboard', 'dashboard');
                         data.kb.forEach(function (art) {
                             var p = document.createElement('p');
                             p.style.marginBottom = '.25rem';
-                            p.innerHTML = '<strong>' + art.title + '</strong> — ' + art.body;
+                            var strong = document.createElement('strong');
+                            strong.textContent = art.title;
+                            p.appendChild(strong);
+                            p.appendChild(document.createTextNode(' — ' + art.body));
                             kbList.appendChild(p);
                         });
                     }

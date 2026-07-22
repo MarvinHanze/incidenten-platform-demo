@@ -2,23 +2,28 @@
 
 declare(strict_types=1);
 
-session_start();
 require_once __DIR__ . '/config.php';
+secureSessionStart();
 
 $error = '';
 $pdo = getDb();
 checkAndResetDemo();
 
+$ip = $_SERVER['REMOTE_ADDR'] ?? 'onbekend';
 $mfaPendingEmail = $_SESSION['mfa_pending_user'] ?? null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCSRF()) {
         $error = 'Ongeldige CSRF token.';
+    } elseif (!checkLoginLockout($pdo, $ip)) {
+        // Brute-force bescherming: max 5 mislukte pogingen per IP per 5 minuten.
+        $error = 'Te veel mislukte inlogpogingen. Probeer het over enkele minuten opnieuw.';
     } elseif (($_POST['action'] ?? '') === 'verify_mfa' && $mfaPendingEmail !== null) {
         $code = trim($_POST['mfa_code'] ?? '');
         $mfaRow = getMfaSecret($pdo, $mfaPendingEmail);
 
         if ($mfaRow !== null && totpVerify($mfaRow['secret'], $code)) {
+            clearFailedLogins($pdo, $ip);
             $_SESSION['user'] = $mfaPendingEmail;
             unset($_SESSION['mfa_pending_user']);
             session_regenerate_id(true);
@@ -26,6 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
+        recordFailedLogin($pdo, $ip);
         $error = 'Ongeldige of verlopen verificatiecode.';
     } else {
         $email    = trim($_POST['email'] ?? '');
@@ -39,6 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['mfa_pending_user'] = $email;
                 $mfaPendingEmail = $email;
             } else {
+                clearFailedLogins($pdo, $ip);
                 $_SESSION['user'] = $email;
                 session_regenerate_id(true);
                 seedIncidents($pdo);
@@ -46,6 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
         } else {
+            recordFailedLogin($pdo, $ip);
             $error = 'Ongeldige inloggegevens.';
         }
     }

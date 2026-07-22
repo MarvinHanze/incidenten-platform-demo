@@ -12,6 +12,61 @@ define('DEMO_ADMIN_EMAIL', 'admin@demo.nl');
 // Puur ter illustratie van API-security; geen echte geheimen, dit is een demo-app.
 define('WEBHOOK_API_KEY', 'demo-webhook-2026-key');
 
+/* ==================== Foutafhandeling ====================
+ * Nooit ruwe PHP-fouten, stack traces of SQL-tekst naar de browser lekken.
+ * display_errors staat uit; fouten gaan naar de server-log en de gebruiker
+ * krijgt een generieke melding (JSON voor /api/-endpoints, HTML voor pagina's).
+ */
+ini_set('display_errors', '0');
+ini_set('display_startup_errors', '0');
+error_reporting(E_ALL);
+
+set_exception_handler(function (Throwable $e): void {
+    error_log('[Incidenten Platform] Onverwerkte uitzondering: ' . $e->getMessage());
+    if (!headers_sent()) {
+        http_response_code(500);
+    }
+    $isApi = str_contains($_SERVER['REQUEST_URI'] ?? '', '/api/');
+    if ($isApi) {
+        if (!headers_sent()) {
+            header('Content-Type: application/json; charset=utf-8');
+        }
+        echo json_encode(['error' => 'Er is een interne fout opgetreden.']);
+    } else {
+        echo '<!DOCTYPE html><html lang="nl"><head><meta charset="UTF-8">'
+            . '<title>Fout - Incidenten Platform</title></head>'
+            . '<body style="font-family:sans-serif;padding:2rem;color:#111;">'
+            . '<h1>Er is een fout opgetreden</h1>'
+            . '<p>Probeer het later opnieuw of neem contact op met de beheerder.</p>'
+            . '</body></html>';
+    }
+});
+
+/**
+ * Start de sessie met veilige cookie-instellingen (httponly, samesite, secure-indien-https).
+ * Vervangt losse session_start()-aanroepen in de pagina's zodat cookie-hardening op één
+ * centrale plek staat.
+ */
+function secureSessionStart(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || ($_SERVER['SERVER_PORT'] ?? '') === '443'
+        || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'domain'   => '',
+        'secure'   => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
 function getDb(): PDO
 {
     static $pdo = null;
@@ -244,6 +299,32 @@ function checkRateLimit(PDO $pdo, string $ip, int $maxRequests = 10, int $window
     return $count < $maxRequests;
 }
 
+/* ==================== Helpers: brute-force bescherming (login) ==================== */
+
+/** Retourneert true als het IP-adres nog mag inloggen (niet geblokkeerd door te veel mislukte pogingen). */
+function checkLoginLockout(PDO $pdo, string $ip, int $maxAttempts = 5, int $lockoutSeconds = 300): bool
+{
+    // Ruim opschonen zodat de tabel niet ongelimiteerd groeit.
+    $pdo->prepare('DELETE FROM inc_login_attempts WHERE created_at < DATE_SUB(NOW(), INTERVAL ? SECOND)')
+        ->execute([$lockoutSeconds * 10]);
+
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM inc_login_attempts WHERE ip_address = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? SECOND)');
+    $stmt->execute([$ip, $lockoutSeconds]);
+    $count = (int) $stmt->fetchColumn();
+
+    return $count < $maxAttempts;
+}
+
+function recordFailedLogin(PDO $pdo, string $ip): void
+{
+    $pdo->prepare('INSERT INTO inc_login_attempts (ip_address) VALUES (?)')->execute([$ip]);
+}
+
+function clearFailedLogins(PDO $pdo, string $ip): void
+{
+    $pdo->prepare('DELETE FROM inc_login_attempts WHERE ip_address = ?')->execute([$ip]);
+}
+
 /* ==================== Helpers: AVG/GDPR dataretentie ==================== */
 
 function maskPii(string $text): string
@@ -455,6 +536,12 @@ function createTables(PDO $pdo): void
         ip_address VARCHAR(64) NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS inc_login_attempts (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ip_address VARCHAR(64) NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
 
 function ensureIncidentColumns(PDO $pdo): void
@@ -488,7 +575,10 @@ function seedReferenceData(PDO $pdo): void
             'ICT Afdeling', '2e Verdieping - Oostvleugel', 'Datacenter', 'Vergaderzaal 3.05',
             'Hoofdingang', 'Externe locaties',
         ];
-        $stmt = $pdo->prepare('INSERT INTO inc_locations (name, address, status) VALUES (?, ?, ?)');
+        // INSERT IGNORE: name heeft een UNIQUE-constraint. Als twee requests gelijktijdig
+        // seeden (race condition rond de 30-min reset), mag dit nooit een fatale
+        // constraint-violation geven die de rest van de seed-loop laat afbreken.
+        $stmt = $pdo->prepare('INSERT IGNORE INTO inc_locations (name, address, status) VALUES (?, ?, ?)');
         foreach ($locations as $loc) {
             $status = in_array($loc, ['Datacenter - Rack 12', 'Begane grond - Noordvleugel'], true) ? 'verstoord' : 'operationeel';
             $stmt->execute([$loc, $loc, $status]);
@@ -620,8 +710,10 @@ function seedReferenceData(PDO $pdo): void
     }
 
     // MFA-record voor het demo-account (standaard uitgeschakeld, in te schakelen via Instellingen)
+    // INSERT IGNORE: account_email heeft een UNIQUE-constraint; bij een race condition tussen
+    // de existence-check en de insert mag dit nooit een onafgevangen constraint-fout geven.
     if (getMfaSecret($pdo, DEMO_ADMIN_EMAIL) === null) {
-        $pdo->prepare('INSERT INTO inc_mfa_secrets (account_email, secret, enabled) VALUES (?, ?, 0)')
+        $pdo->prepare('INSERT IGNORE INTO inc_mfa_secrets (account_email, secret, enabled) VALUES (?, ?, 0)')
             ->execute([DEMO_ADMIN_EMAIL, totpGenerateSecret()]);
     }
 
