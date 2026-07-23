@@ -76,27 +76,68 @@ if (isAuthenticated()) {
             theme: {
                 extend: {
                     colors: {
-                        brand: { DEFAULT: '#ef4444', 50: '#fef2f2', 100: '#fee2e2', 200: '#fecaca', 300: '#fca5a5', 400: '#f87171', 500: '#ef4444', 600: '#dc2626', 700: '#b91c1c', 800: '#991b1b', 900: '#7f1d1d' }
+                        brand: { DEFAULT: '#ea580c', 50: '#fff7ed', 100: '#ffedd5', 200: '#fed7aa', 300: '#fdba74', 400: '#fb923c', 500: '#ea580c', 600: '#c2410c', 700: '#9a3412', 800: '#7c2d12', 900: '#431407' }
+                    },
+                    fontFamily: {
+                        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
                     }
                 }
             }
         }
     </script>
+    <style>
+        body.ops-body {
+            background:
+                repeating-linear-gradient(0deg, rgba(234,88,12,.035) 0px, rgba(234,88,12,.035) 1px, transparent 1px, transparent 3px),
+                radial-gradient(circle at 50% 0%, rgba(234,88,12,.10) 0%, transparent 55%),
+                #0a0b0d;
+            position: relative;
+        }
+        .ops-grid-overlay {
+            position: absolute; inset: 0;
+            background-image:
+                linear-gradient(rgba(234,88,12,.06) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(234,88,12,.06) 1px, transparent 1px);
+            background-size: 42px 42px;
+            pointer-events: none;
+            mask-image: radial-gradient(circle at 50% 30%, black 0%, transparent 75%);
+        }
+        .ops-badge {
+            display: inline-flex; align-items: center; gap: .4rem;
+            font-family: ui-monospace, monospace; font-size: .68rem; letter-spacing: .08em;
+            text-transform: uppercase; color: #fb923c; margin-bottom: .9rem;
+            border: 1px solid rgba(234,88,12,.35); border-radius: 999px; padding: .25rem .7rem;
+            background: rgba(234,88,12,.08);
+        }
+        .ops-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #fb923c; box-shadow: 0 0 8px 1px #ea580c; animation: ops-pulse 1.6s infinite; }
+        @keyframes ops-pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+        .ops-panel { background: #111318; border: 1px solid #26292f; box-shadow: 0 0 0 1px rgba(234,88,12,.04), 0 20px 50px -20px rgba(0,0,0,.6); }
+        .ops-label { font-family: ui-monospace, monospace; letter-spacing: .05em; text-transform: uppercase; font-size: .68rem; color: #8b8f98; }
+        .ops-input {
+            background: #0d0e11; border: 1px solid #2a2d33; color: #e5e7eb; font-family: ui-monospace, monospace;
+        }
+        .ops-input:focus { border-color: #ea580c; box-shadow: 0 0 0 3px rgba(234,88,12,.15); }
+        .ops-input::placeholder { color: #4b4f58; }
+    </style>
 </head>
-<body class="bg-gray-50 min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-md">
+<body class="ops-body min-h-screen flex items-center justify-center p-4">
+    <div class="ops-grid-overlay"></div>
+    <div class="w-full max-w-md relative z-10">
         <div class="text-center mb-8">
-            <svg class="inline-block w-12 h-12 text-brand-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"/>
-            </svg>
-            <h1 class="text-2xl font-bold text-gray-900 mt-4">Incidenten Platform</h1>
-            <p class="text-gray-500 mt-1"><?= $mfaPendingEmail !== null ? 'Voer je verificatiecode in' : 'Log in om het dashboard te bekijken' ?></p>
+            <span class="ops-badge">Live &middot; NOC Zero-Trust</span>
+            <div>
+                <svg class="inline-block w-12 h-12 text-brand-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"/>
+                </svg>
+            </div>
+            <h1 class="text-2xl font-bold text-gray-100 mt-4 font-mono tracking-tight">Incidenten Platform</h1>
+            <p class="text-gray-500 mt-1 font-mono text-sm">&gt; <?= $mfaPendingEmail !== null ? 'verificatiecode vereist' : 'log in om het dashboard te bekijken' ?></p>
         </div>
 
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
+        <div class="ops-panel rounded-xl p-8">
             <?php if ($error !== ''): ?>
-                <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6 text-sm" role="alert">
-                    <span class="font-medium">Fout:</span> <?= e($error) ?>
+                <div class="bg-red-950/40 border border-red-800/60 text-red-300 px-4 py-3 rounded-lg mb-6 text-sm font-mono" role="alert">
+                    <span class="font-medium text-red-200">[FOUT]</span> <?= e($error) ?>
                 </div>
             <?php endif; ?>
 
@@ -104,39 +145,39 @@ if (isAuthenticated()) {
                 <form method="post" class="space-y-5">
                     <?= csrfField() ?>
                     <input type="hidden" name="action" value="verify_mfa">
-                    <p class="text-sm text-gray-600">Zero-trust MFA is actief voor dit account. Voer de 6-cijferige code uit je authenticator-app in (TOTP, RFC 6238).</p>
+                    <p class="text-sm text-gray-400">Zero-trust MFA is actief voor dit account. Voer de 6-cijferige code uit je authenticator-app in (TOTP, RFC 6238).</p>
                     <div>
-                        <label for="mfa_code" class="block text-sm font-medium text-gray-700 mb-1">Verificatiecode</label>
+                        <label for="mfa_code" class="ops-label block mb-1.5">Verificatiecode</label>
                         <input type="text" id="mfa_code" name="mfa_code" required autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
-                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition text-center tracking-[0.5em] text-lg">
+                               class="ops-input w-full px-4 py-2.5 rounded-lg outline-none transition text-center tracking-[0.5em] text-lg">
                     </div>
-                    <button type="submit" class="w-full bg-brand-500 hover:bg-brand-600 text-white font-medium py-2.5 px-4 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2">
+                    <button type="submit" class="w-full bg-brand-500 hover:bg-brand-600 text-black font-semibold font-mono uppercase tracking-wide text-sm py-2.5 px-4 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-[#111318]">
                         Verifiëren
                     </button>
                 </form>
-                <p class="text-xs text-gray-400 text-center mt-6">
+                <p class="text-xs text-gray-600 text-center mt-6 font-mono">
                     MFA staat standaard uit in deze demo. Schakel 'm in via Instellingen &rarr; Beveiliging (na inloggen) om deze stap live te zien.
                 </p>
             <?php else: ?>
                 <form method="post" class="space-y-5">
                     <?= csrfField() ?>
                     <div>
-                        <label for="email" class="block text-sm font-medium text-gray-700 mb-1">E-mailadres</label>
+                        <label for="email" class="ops-label block mb-1.5">E-mailadres</label>
                         <input type="email" id="email" name="email" required autocomplete="email" value="admin@demo.nl"
-                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition">
+                               class="ops-input w-full px-4 py-2.5 rounded-lg outline-none transition">
                     </div>
                     <div>
-                        <label for="password" class="block text-sm font-medium text-gray-700 mb-1">Wachtwoord</label>
+                        <label for="password" class="ops-label block mb-1.5">Wachtwoord</label>
                         <input type="password" id="password" name="password" required autocomplete="current-password" value="demo123"
-                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition">
+                               class="ops-input w-full px-4 py-2.5 rounded-lg outline-none transition">
                     </div>
                     <button type="submit"
-                            class="w-full bg-brand-500 hover:bg-brand-600 text-white font-medium py-2.5 px-4 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2">
+                            class="w-full bg-brand-500 hover:bg-brand-600 text-black font-semibold font-mono uppercase tracking-wide text-sm py-2.5 px-4 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-[#111318]">
                         Inloggen
                     </button>
                 </form>
 
-                <p class="text-xs text-gray-400 text-center mt-6">
+                <p class="text-xs text-gray-600 text-center mt-6 font-mono">
                     Demo: admin@demo.nl / demo123
                 </p>
             <?php endif; ?>
