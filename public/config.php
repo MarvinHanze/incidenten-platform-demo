@@ -241,11 +241,14 @@ function getMfaSecret(PDO $pdo, string $accountEmail): ?array
  * transparanter, gratis, direct uit te leggen aan stakeholders en 100%
  * reproduceerbaar — precies wat je in een demo wilt tonen.
  */
-function ruleBasedTriage(string $title, string $description): array
+/**
+ * Eén centrale bron voor de routeringsregels — gebruikt door zowel ruleBasedTriage() (om
+ * automatisch te triageren) als routing.php (om de regels transparant te tonen aan
+ * stakeholders). Nooit dupliceren; alleen hier aanpassen.
+ */
+function triageRules(): array
 {
-    $text = mb_strtolower($title . ' ' . $description);
-
-    $rules = [
+    return [
         ['keywords' => ['brand', 'rook', 'gasgeur', 'ontruim'], 'category' => 'Facilitair - Veiligheid', 'severity' => 'kritiek', 'resolve_group' => 'Facilitair 1e lijn', 'priority' => 'P1'],
         ['keywords' => ['database', 'server', 'cluster', 'datacenter', 'failover'], 'category' => 'ICT - Infrastructuur', 'severity' => 'kritiek', 'resolve_group' => 'Infra 2e lijn', 'priority' => 'P1'],
         ['keywords' => ['lekkage', 'water', 'plafond', 'leiding'], 'category' => 'Facilitair - Gebouw', 'severity' => 'hoog', 'resolve_group' => 'Facilitair 1e lijn', 'priority' => 'P2'],
@@ -256,6 +259,12 @@ function ruleBasedTriage(string $title, string $description): array
         ['keywords' => ['email', 'mail', 'update', 'software', 'crm'], 'category' => 'ICT - Applicaties', 'severity' => 'gemiddeld', 'resolve_group' => 'Applicatiebeheer', 'priority' => 'P3'],
         ['keywords' => ['printer', 'beamer', 'toegangspas', 'camera'], 'category' => 'Facilitair - Overig', 'severity' => 'laag', 'resolve_group' => 'Servicedesk 1e lijn', 'priority' => 'P4'],
     ];
+}
+
+function ruleBasedTriage(string $title, string $description): array
+{
+    $text = mb_strtolower($title . ' ' . $description);
+    $rules = triageRules();
 
     foreach ($rules as $rule) {
         foreach ($rule['keywords'] as $kw) {
