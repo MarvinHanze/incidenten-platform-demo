@@ -768,7 +768,28 @@ function resetIncidentData(PDO $pdo): void
     $pdo->exec('TRUNCATE TABLE inc_problem_incidents');
 }
 
+/**
+ * Vult de (net getruncate-de) incidententabellen opnieuw. Draait in één transactie zodat
+ * een fout halverwege (bv. tijdelijk verbindingsprobleem) niet een half-gevulde
+ * inc_incidents-tabel achterlaat: bij een exception wordt alles teruggedraaid en blijft
+ * last_reset in checkAndResetDemo() ongewijzigd, zodat de volgende request het automatisch
+ * opnieuw probeert (zelfde patroon als tijdregistratie/klantportaal/esg-manager).
+ */
 function seedIncidents(PDO $pdo): void
+{
+    $pdo->beginTransaction();
+    try {
+        seedIncidentsInner($pdo);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function seedIncidentsInner(PDO $pdo): void
 {
     $incidents = [
         ['Bureau brandalarm', 'Brandalarm afgegaan op de 3e verdieping. Geen brand geconstateerd, melding per ongeluk geactiveerd.', 'kritiek', 'bezig', 'Marco de Vries', 'Hoofdkantoor - 3e verdieping', 1, 'teams'],
